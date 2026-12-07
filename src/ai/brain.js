@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 engine/go 的 tryPlay/legalMoves/scoreOf/尺寸；依赖 ai/rng 的种子流；依赖 ai/evaluate 的 evaluate
+ * [INPUT]: 依赖 engine/go 的 tryPlay/legalMoves/scoreOf/group/尺寸与颜色；依赖 ai/evaluate 的 evaluate；种子流 rng 由 game/match 传入
  * [OUTPUT]: 导出 think（生成器：按时间片算候选点，返回 { move, winRate, kind }）
  * [POS]: ai 的棋手。思路很朴实：把每个能下的点试摆一遍，数数地盘涨了多少、提了几颗子，挑分高又带点随机的下手。
  *        电脑只看得到棋盘本身，围棋没有暗棋，所以不藏着。

@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 engine/go 的 coord/N
+ * [INPUT]: 依赖 engine/go 的 coord/group（数气）
  * [OUTPUT]: 导出 commentFor（每步一句解说）、endComment（终局解说）
  * [POS]: ai 的解说员。只看走法记录和棋盘公开事实，用小朋友能懂的大白话说每一步。
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md

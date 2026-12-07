@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 无依赖。纯逻辑，不引用渲染库，也不产生随机数。
- * [OUTPUT]: 尺寸 W/H/N；颜色 BLACK/WHITE/other；坐标 sq/fileOf/rankOf/coord；
- *           规则 group/liberties/legalMoves/play/passMove/outcome/scoreOf；自检 selfTest。
+ * [OUTPUT]: 尺寸 W/H/N；颜色 BLACK/WHITE/other；坐标 sq/fileOf/rankOf/coord；定数 KOMI/PLY_LIMIT；
+ *           规则 group/tryPlay/legalMoves/createGame/play/passMove/outcome/scoreOf；自检 selfTest。
  * [POS]: engine 的唯一成员，全项目的裁判。9 路小棋盘、中国规则（数子法）、白贴 5.5 子，规则完整但收敛，小朋友也能看懂。
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */

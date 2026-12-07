@@ -1,11 +1,13 @@
 /**
- * [INPUT]: 依赖 three；依赖 sim/fx 的 groundAt 需要（本文件导出）
+ * [INPUT]: 依赖 three；依赖 three/addons 的 BufferGeometryUtils.mergeGeometries（合并静止零件）
  * [OUTPUT]: 尺寸常量 CELL/BOARD_W/BOARD_D/BOARD_T/TABLE/TRAY_X；坐标换算 toWorld/fromWorld/groundAt/traySlot；场景工厂 createWorld
  * [POS]: render 的地基。低矮漆木桌、9 路围棋盘、两侧收子木盒、灯光。只负责「看起来」，不碰对局状态。
+ *        桌子和木盒都不动：同材质、同阴影设置的零件合成一个网格，材质按参数共用，每帧少画很多次。
  *        触屏设备（pointer: coarse）自动降一档像素比和阴影贴图。
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 export const CELL = 1.05; // 交叉点间距
 export const BOARD_W = 9.6;
@@ -90,9 +92,22 @@ function boardTexture() {
   return tex;
 }
 
+// 漆面材质按颜色和粗糙度共用一份：合并零件只对同一个材质有效
+const lacquers = new Map();
 function lacquer(color, rough = 0.32) {
-  return new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0.05 });
+  const key = `${color}/${rough}`;
+  if (!lacquers.has(key)) lacquers.set(key, new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0.05 }));
+  return lacquers.get(key);
 }
+
+// 同材质、同阴影设置、彼此不单独动的零件并成一个网格。geos 已摆到各自的位置
+function merged(geos, material, cast = false, receive = false) {
+  const m = new THREE.Mesh(mergeGeometries(geos), material);
+  m.castShadow = cast;
+  m.receiveShadow = receive;
+  return m;
+}
+const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
 
 export function createWorld(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
@@ -144,43 +159,38 @@ export function createWorld(canvas) {
   top.receiveShadow = true;
   top.castShadow = true;
   table.add(top);
-  const rimH = 0.12;
-  for (const [w, d, x, z] of [
-    [TABLE.w, 0.18, 0, TABLE.d / 2 - 0.09],
-    [TABLE.w, 0.18, 0, -TABLE.d / 2 + 0.09],
-    [0.18, TABLE.d, TABLE.w / 2 - 0.09, 0],
-    [0.18, TABLE.d, -TABLE.w / 2 + 0.09, 0],
-  ]) {
-    const rim = new THREE.Mesh(new THREE.BoxGeometry(w, rimH, d), edgeMat);
-    rim.position.set(x, TABLE.top + rimH / 2, z);
-    rim.castShadow = rim.receiveShadow = true;
-    table.add(rim);
-  }
-  const apron = new THREE.Mesh(new THREE.BoxGeometry(TABLE.w - 1, 0.5, TABLE.d - 1), edgeMat);
-  apron.position.y = TABLE.top - 0.65;
-  table.add(apron);
-  for (const sx of [-1, 1])
-    for (const sz of [-1, 1]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.4, 0.6), edgeMat);
-      leg.position.set(sx * (TABLE.w / 2 - 0.9), TABLE.top - 1.3, sz * (TABLE.d / 2 - 0.9));
-      leg.castShadow = true;
-      table.add(leg);
-      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.12, 0.9), lacquer("#c9a24a", 0.4));
-      foot.position.set(sx * (TABLE.w / 2 - 0.9), -2.14, sz * (TABLE.d / 2 - 0.9));
-      table.add(foot);
-    }
+  // 四条围边、裙板、四条腿、四只脚：按阴影设置分成四个网格
+  const rimH = 0.12, rimY = TABLE.top + rimH / 2;
+  table.add(merged([
+    box(TABLE.w, rimH, 0.18, 0, rimY, TABLE.d / 2 - 0.09),
+    box(TABLE.w, rimH, 0.18, 0, rimY, -TABLE.d / 2 + 0.09),
+    box(0.18, rimH, TABLE.d, TABLE.w / 2 - 0.09, rimY, 0),
+    box(0.18, rimH, TABLE.d, -TABLE.w / 2 + 0.09, rimY, 0),
+  ], edgeMat, true, true));
+  table.add(merged([box(TABLE.w - 1, 0.5, TABLE.d - 1, 0, TABLE.top - 0.65, 0)], edgeMat));
+  const corners = [[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([sx, sz]) => [sx * (TABLE.w / 2 - 0.9), sz * (TABLE.d / 2 - 0.9)]);
+  table.add(merged(corners.map(([x, z]) => box(0.6, 1.4, 0.6, x, TABLE.top - 1.3, z)), edgeMat, true));
+  table.add(merged(corners.map(([x, z]) => box(0.9, 0.12, 0.9, x, -2.14, z)), lacquer("#c9a24a", 0.4)));
   scene.add(table);
 
   const boardTop = new THREE.MeshStandardMaterial({ map: boardTexture(), roughness: 0.6 });
   const boardSide = new THREE.MeshStandardMaterial({ color: "#c39350", roughness: 0.55 });
-  const board = new THREE.Mesh(new THREE.BoxGeometry(BOARD_W, BOARD_T, BOARD_D), [boardSide, boardSide, boardTop, boardSide, boardSide, boardSide]);
+  // 盒子默认六个面各一组、各画一次。把顶面挪到索引末尾，只留「侧面」「顶面」两组
+  const boardGeo = new THREE.BoxGeometry(BOARD_W, BOARD_T, BOARD_D);
+  const idx = Array.from(boardGeo.index.array);
+  boardGeo.setIndex([...idx.slice(0, 12), ...idx.slice(18), ...idx.slice(12, 18)]); // 第 3 面（+Y）是顶面
+  boardGeo.clearGroups();
+  boardGeo.addGroup(0, 30, 0);
+  boardGeo.addGroup(30, 6, 1);
+  const board = new THREE.Mesh(boardGeo, [boardSide, boardTop]);
   board.position.y = -BOARD_T / 2;
   board.receiveShadow = true;
   board.castShadow = true;
   scene.add(board);
 
-  // 两侧木盒：左边收白方被提的子，右边收黑方被提的子
+  // 两侧木盒：左边收白方被提的子，右边收黑方被提的子。两只盒子的金边同材质，合成一个网格
   const trays = {};
+  const rims = [];
   for (const [color, x] of [["w", -TRAY_X], ["b", TRAY_X]]) {
     const g = new THREE.Group();
     const base = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 0.5, 28), lacquer(color === "w" ? "#1e262f" : "#6d2418", 0.4));
@@ -188,14 +198,12 @@ export function createWorld(canvas) {
     base.receiveShadow = true;
     base.castShadow = true;
     g.add(base);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.05, 10, 40), lacquer("#c9a24a", 0.35));
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = TABLE.top + 0.5;
-    g.add(ring);
+    rims.push(new THREE.TorusGeometry(1.15, 0.05, 10, 40).rotateX(Math.PI / 2).translate(x, TABLE.top + 0.5, 0));
     g.position.x = x;
     scene.add(g);
     trays[color] = { group: g, x, count: 0 };
   }
+  scene.add(merged(rims, lacquer("#c9a24a", 0.35)));
 
   const pickPlane = new THREE.Mesh(new THREE.PlaneGeometry(BOARD_W, BOARD_D), new THREE.MeshBasicMaterial({ visible: false }));
   pickPlane.rotation.x = -Math.PI / 2;

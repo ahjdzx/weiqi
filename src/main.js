@@ -1,9 +1,11 @@
 /**
- * [INPUT]: 依赖 engine/go 的自检与走法、game/match 的对局入口、ai/rng 的种子、render 的场景与导播、sim 的演出舞台
- * [OUTPUT]: 无导出。页面入口；在 window.__wq 上留一个调试把手
+ * [INPUT]: 依赖 engine/go 的 selfTest、legalMoves、passMove、fileOf、rankOf、sq；依赖 game/match 的 createMatch、decide、commit、startTurn、branch；
+ *          依赖 ai/rng 的 makeRng、freshSeed；依赖 render/world 的 createWorld、toWorld；依赖 sim/show 的 Stage；依赖 render/director 的 Director
+ * [OUTPUT]: 无导出。页面入口；在 window.__wq 上留一个调试把手（对局、阶段、舞台、导播、每帧绘制次数 drawn、交叉点的屏幕位置 screenOf）
  * [POS]: 总控。回合流程：引擎决定 → AI 选择 → 演出 → 导播。各层只通过走法记录交流。
  *        界面文案是小朋友版：按钮、菜单、终局弹窗与状态栏都说大白话，终局原因在显示时翻译。
- *        适配屏幕也在这里：视野随宽高比变、轻点才算落子、窄屏默认收起设置。
+ *        适配屏幕也在这里：视野随宽高比变、轻点才算落子、设置面板默认收起。
+ *        系统要求减少动态效果时，它把 calm 交给舞台和导播：落子、提子直接到位，固定机位不滑过去。
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import * as THREE from "three";
@@ -42,6 +44,8 @@ const { renderer, scene, camera, trays, pickPlane } = createWorld(canvas);
 const stage = new Stage(scene, camera, trays, makeRng("init"));
 const director = new Director(camera, canvas);
 director.obstacles = () => [...stage.actors.values()];
+// 系统要求减少动态效果时：落子、提子直接到位，俯视机位不滑过去
+stage.calm = director.calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
 // 竖屏时把垂直视野撑大，让水平视野不小于 6:5 画面时的宽度；否则手机上只剩一条窄缝，全是特写
@@ -182,6 +186,8 @@ $("depth").onchange = (e) => {
   userChanged();
 };
 $("camera").onchange = (e) => director.setMode(e.target.value);
+// 拖一拖、滚一滚就接管了镜头：菜单跟着改成「自己转着看」
+director.onUserTakeover = (mode) => ($("camera").value = mode);
 for (const c of ["b", "w"]) {
   $("ctl-" + c).onchange = (e) => {
     control[c] = e.target.value;
@@ -366,6 +372,7 @@ window.__wq = {
   setPaused,
   stage,
   director,
+  get drawn() { return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, fov: Math.round(camera.fov) }; },
   screenOf(x, y) {
     const v = toWorld(x, y).project(camera);
     return [(v.x + 1) / 2, (1 - v.y) / 2];

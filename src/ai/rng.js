@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 无依赖
+ * [OUTPUT]: hashSeed、makeRng（带 int/pick/chance/fork 的种子随机数流）、freshSeed
+ * [POS]: ai 的随机源。选步只从 makeRng 的流里取数，所以同一种子复现同一盘棋。演出层的特效自己用 Math.random，不影响对局。
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 // 带种子的伪随机数：同一个种子总是产生同一串数。
 // 种子是 6 位 36 进制字符串，方便显示和复制。
 

@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 ai/rng 的种子流、engine/go 的对局状态
+ * [INPUT]: 依赖 game/match 的 runSync/createMatch/startTurn/decide/commit；依赖 ai/rng 的 freshSeed
  * [OUTPUT]: 无导出。运行后打印逐项结果，有失败则进程退出码为 1
  * [POS]: test 的 AI 关卡。不开界面，在 Node 里把整盘棋跑完：不崩、会终局、可复现。
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
